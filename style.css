@@ -578,8 +578,45 @@ html, body {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   pointer-events: none;
+}
+
+.food-picker {
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 999px;
+  background: rgba(18, 16, 20, 0.72);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid rgba(255, 198, 128, 0.18);
+}
+
+.food-chip {
+  padding: 5px 10px;
+  border-radius: 999px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--cream-muted);
+  font-family: var(--serif);
+  font-size: 12px;
+  cursor: pointer;
+  transition: all 0.16s ease;
+  white-space: nowrap;
+}
+
+.food-chip:hover {
+  color: var(--cream);
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.food-chip.active {
+  color: #fff5de;
+  background: rgba(235, 148, 52, 0.3);
+  border-color: rgba(255, 186, 92, 0.65);
 }
 
 .campfire-actions {
@@ -805,9 +842,26 @@ html, body {
   }
 
   .campfire-dock {
-    bottom: 72px;
+    bottom: 66px;
     width: 100%;
     padding: 0 8px;
+    gap: 6px;
+  }
+
+  .food-picker {
+    max-width: 390px;
+    width: 100%;
+    justify-content: space-between;
+    gap: 2px;
+    padding: 3px;
+  }
+
+  .food-chip {
+    flex: 1 1 0;
+    min-width: 0;
+    text-align: center;
+    padding: 5px 3px;
+    font-size: 11px;
   }
 
   .campfire-actions {
@@ -833,7 +887,7 @@ html, body {
   }
 
   .roast-banner {
-    bottom: 144px;
+    bottom: 178px;
     font-size: 12.5px;
     padding: 7px 14px;
   }

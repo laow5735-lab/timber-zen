@@ -208,10 +208,15 @@ const roastMeterLabel = document.getElementById('roast-meter-label');
 const roastMeterThumb = document.getElementById('roast-meter-thumb');
 const tossLogBtn = document.getElementById('toss-log-btn');
 const roastHoldBtn = document.getElementById('roast-hold-btn');
+const roastBtnText = document.getElementById('roast-btn-text');
 const pourTeaBtn = document.getElementById('pour-tea-btn');
+const teaBtnText = document.getElementById('tea-btn-text');
+const foodPicker = document.getElementById('food-picker');
 const cfFirewoodCountEl = document.getElementById('cf-firewood-count');
 const cfMarshmallowCountEl = document.getElementById('cf-marshmallow-count');
 let bannerTimeout = null;
+let teaCupCounter = 0;
+const TEA_FLAVORS = ['松针热茶', '红枫焙茶', '山林姜茶', '白桦清茶'];
 
 // ======================== THREE.JS SCENE & PMREM ========================
 const scene = new THREE.Scene();
@@ -1225,11 +1230,15 @@ function tossOneFirewoodIntoCampfire() {
 function pourForestTea() {
   audio.init();
   if (!campfireStation.isKettleBoiling()) {
-    showCozyBanner('水还没烧开哦 · 多添两把柴让火再旺一点', 2400);
+    const temp = campfireStation.getKettleTemp();
+    showCozyBanner(`水温 ${temp}°C · 添一根柴几秒就能烧开喝茶啦`, 2400);
     return;
   }
+  campfireStation.pourOneCup();
   audio.playTeaPour();
-  showCozyBanner('🫖 斟上一杯松针热茶 · 暖身听火声', 3000);
+  const flavor = TEA_FLAVORS[teaCupCounter % TEA_FLAVORS.length];
+  teaCupCounter++;
+  showCozyBanner(`🫖 斟上一杯${flavor} · 暖身听火声 (第 ${teaCupCounter} 杯)`, 3000);
 }
 
 function handleRoastRelease() {
@@ -1238,11 +1247,11 @@ function handleRoastRelease() {
   if (res.outcome === 'perfect') {
     state.inv.marshmallowsRoasted = (state.inv.marshmallowsRoasted || 0) + 1;
     updateInventoryUI();
-    showCozyBanner(`✦ 焦糖流心 · 完美出炉！(累计 ${state.inv.marshmallowsRoasted} 颗) ✦`, 2800);
+    showCozyBanner(`${res.food.perfectBanner} (累计 ${state.inv.marshmallowsRoasted} 份)`, 2800);
   } else if (res.outcome === 'charred') {
-    showCozyBanner('💨 烤成小黑炭啦 · 笑一笑换颗新的继续烤', 2500);
+    showCozyBanner(res.food.charredBanner, 2500);
   } else if (res.outcome === 'underdone') {
-    showCozyBanner('还差一点火候 · 再长按一会儿就焦糖金黄啦', 2000);
+    showCozyBanner(`${res.food.name}还差一点火候 · 再长按一会儿更香哦`, 2000);
   }
 }
 
@@ -1330,7 +1339,7 @@ function switchStage(nextStage) {
     campfireStation.syncBasketCount(state.inv.firewoodCount);
     treeNameEl.textContent = campfireStation.getFireStageLabel();
     notchBarFill.style.width = `${Math.round(campfireStation.fireHeat * 100)}%`;
-    hintSub.textContent = '点击火堆添柴 ✦ 长按烤棉花糖 ✦ 火旺可点铁壶煮茶';
+    hintSub.textContent = '点击火堆添柴 ✦ 可选4种食材长按烧烤 ✦ 水开点铁壶喝茶';
   }
 }
 
@@ -1599,6 +1608,20 @@ function setupUI() {
   pourTeaBtn.addEventListener('click', (e) => {
     e.stopPropagation();
     pourForestTea();
+  });
+
+  foodPicker.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-food]');
+    if (!btn) return;
+    e.stopPropagation();
+    audio.init();
+    const id = btn.dataset.food;
+    campfireStation.setFoodType(id);
+    const f = campfireStation.getCurrentFood();
+    roastBtnText.textContent = `${f.icon} 按住烤${f.name}`;
+    foodPicker.querySelectorAll('.food-chip').forEach((c) => {
+      c.classList.toggle('active', c.dataset.food === id);
+    });
   });
 
   document.getElementById('species-selector').addEventListener('click', (e) => {
@@ -2010,7 +2033,9 @@ function animate() {
     audio.setCampfireAmbience(true, campfireStation.fireHeat);
 
     const boiling = campfireStation.isKettleBoiling();
+    const temp = campfireStation.getKettleTemp();
     pourTeaBtn.classList.toggle('tea-ready', boiling);
+    teaBtnText.textContent = boiling ? '🫖 倒热茶!' : `🫖 煮水 ${temp}°`;
 
     const showRoastMeter = campfireStation.isRoasting || campfireStation.toastLevel > 0.04;
     roastMeterWrap.classList.toggle('hidden', !showRoastMeter);

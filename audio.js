@@ -258,6 +258,36 @@ export class TimberAudioEngine {
     clink.stop(now + 1.4);
   }
 
+  /**
+   * Soft warm steam whistle & gentle boil bubble when cast-iron kettle hits 100°C!
+   */
+  playKettleBoilReady() {
+    if (!this.ctx || this.muted) return;
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(1180, now);
+    osc.frequency.linearRampToValueAtTime(1340, now + 0.55);
+    g.gain.setValueAtTime(0.0001, now);
+    g.gain.linearRampToValueAtTime(0.055, now + 0.14);
+    g.gain.exponentialRampToValueAtTime(0.0001, now + 0.65);
+    osc.connect(g);
+    g.connect(this.sfxGain);
+    osc.start(now);
+    osc.stop(now + 0.68);
+    this._burst(now, 0.48, 2800, 1.2, 0.08);
+  }
+
+  /**
+   * Subtle roasting sizzle tick (especially tasty for grilled sausage & sweet corn!)
+   */
+  playSizzleTick(strength = 0.8) {
+    if (!this.ctx || this.muted) return;
+    const now = this.ctx.currentTime;
+    this._burst(now, 0.045, 3400 + Math.random() * 2600, 1.4, 0.055 * strength);
+  }
+
   _playBird() {
     if (!this.ctx) return;
     const now = this.ctx.currentTime;

@@ -7,6 +7,65 @@ const SPARK_COUNT = 75;
 const FIREFLY_COUNT = 48;
 const STEAM_COUNT = 22;
 
+export const ROAST_FOODS = {
+  marshmallow: {
+    id: 'marshmallow',
+    icon: '🍡',
+    name: '棉花糖',
+    rawLabel: '雪白软绵',
+    warmLabel: '微微上色…',
+    perfectLabel: '焦糖金黄 · 松手出炉!',
+    charredLabel: '烤成小黑炭啦!',
+    perfectBanner: '✦ 焦糖流心棉花糖 · 完美出炉！✦',
+    charredBanner: '💨 棉花糖烤成小黑炭啦 · 换一颗继续烤',
+    colors: [0xfffaf2, 0xf2cb82, 0xc46e22, 0x261a14],
+    emissive: 0x883a08,
+    roastSpeed: 1.0,
+  },
+  sweetpotato: {
+    id: 'sweetpotato',
+    icon: '🍠',
+    name: '红薯',
+    rawLabel: '紫皮生红薯',
+    warmLabel: '烘出薯香…',
+    perfectLabel: '焦皮流蜜 · 松手出炉!',
+    charredLabel: '皮烤黑啦!',
+    perfectBanner: '✦ 焦皮流蜜烤红薯 · 软糯出炉！✦',
+    charredBanner: '💨 红薯烤成黑炭球啦 · 换一个继续烘',
+    colors: [0x9c3f52, 0x7e2e36, 0x522116, 0x1c1412],
+    emissive: 0x9c4808,
+    roastSpeed: 0.85,
+  },
+  sausage: {
+    id: 'sausage',
+    icon: '🌭',
+    name: '香肠',
+    rawLabel: '鲜嫩生肠',
+    warmLabel: '滋滋冒油…',
+    perfectLabel: '外焦里嫩 · 松手出炉!',
+    charredLabel: '烤糊啦!',
+    perfectBanner: '✦ 炭烤香肠外焦里嫩 · 滋滋爆汁！✦',
+    charredBanner: '💨 香肠烤糊啦 · 换一根再来',
+    colors: [0xd45b46, 0xb53c26, 0x732110, 0x221410],
+    emissive: 0x992e08,
+    roastSpeed: 0.95,
+  },
+  corn: {
+    id: 'corn',
+    icon: '🌽',
+    name: '玉米',
+    rawLabel: '水嫩甜玉米',
+    warmLabel: '奶香微焦…',
+    perfectLabel: '金黄焦斑 · 松手出炉!',
+    charredLabel: '烤焦啦!',
+    perfectBanner: '✦ 焦香甜玉米 · 奶香金黄出炉！✦',
+    charredBanner: '💨 玉米烤黑啦 · 换一根鲜玉米',
+    colors: [0xf7dc5c, 0xebb534, 0xc47316, 0x291c12],
+    emissive: 0x8a4406,
+    roastSpeed: 0.9,
+  },
+};
+
 /**
  * Stage 4 Workstation: Starlit Woodland Campfire, Cast-Iron Kettle & Marshmallow Roasting (林间篝火围炉).
  * Consumes split firewood from inventory: toss billets into the stone hearth to stoke the flames,
@@ -22,21 +81,25 @@ export class CampfireStation {
     this.scene.add(this.root);
 
     // Fire thermal simulation
-    this.fireHeat = 0.28; // 0.16 (glowing embers) -> 1.0 (roaring campfire)
-    this.targetHeat = 0.28;
+    this.fireHeat = 0.3; // 0.24 (glowing embers) -> 1.0 (roaring campfire)
+    this.targetHeat = 0.3;
     this.fuelSeconds = 0;
+
+    // Kettle water thermal simulation (reaches 100°C quickly after adding 1-2 billets!)
+    this.kettleTemp = 42;
+    this.hadBoiledNotified = false;
 
     // Burning & airborne tossed logs
     this.tossingLogs = [];
     this.burningLogs = [];
 
-    // Marshmallow roasting state
+    // Multi-food roasting state
+    this.foodType = 'marshmallow';
     this.isRoasting = false;
     this.roastExtend = 0; // 0 resting -> 1 held over flame
-    this.toastLevel = 0; // 0 raw white -> 0.58..0.84 golden caramel -> 0.88+ charred
+    this.toastLevel = 0; // 0 raw -> 0.58..0.86 perfect -> 0.88+ charred
     this.swapCooldown = 0;
-    this.kettleBoilProgress = 0;
-    this.smokeTimer = 0;
+    this.sizzleTimer = 0;
 
     this.hitTargets = [];
     this.kettleTargets = [];
@@ -683,7 +746,7 @@ export class CampfireStation {
   }
 
   _buildRoastSkewer() {
-    // Camera-anchored foreground whittled wooden roasting stick + pillowy marshmallow!
+    // Camera-anchored foreground whittled wooden roasting stick + switchable 3D campfire foods!
     this.roastRig = new THREE.Group();
     this.roastRig.visible = false;
     this.scene.add(this.roastRig);
@@ -699,32 +762,120 @@ export class CampfireStation {
     stick.position.set(0, 0, -0.52);
     this.skewerPivot.add(stick);
 
-    // Plump marshmallow on the tip (cylinder + rounded pillow caps!)
-    this.marshmallowGroup = new THREE.Group();
-    this.marshmallowGroup.position.set(0, 0, -1.16);
+    // Food mount on tip of skewer
+    this.foodGroup = new THREE.Group();
+    this.foodGroup.position.set(0, 0, -1.16);
+    this.skewerPivot.add(this.foodGroup);
 
-    this.marshmallowMat = new THREE.MeshStandardMaterial({
+    this.foodMat = new THREE.MeshStandardMaterial({
       color: new THREE.Color(0xfffaf2),
-      roughness: 0.68,
+      roughness: 0.62,
       metalness: 0.0,
       emissive: new THREE.Color(0x000000),
       emissiveIntensity: 0.0,
     });
 
-    const mBody = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.052, 0.052, 0.105, 20),
-      this.marshmallowMat
-    );
-    mBody.rotation.x = Math.PI / 2;
-    const mCapFront = new THREE.Mesh(new THREE.SphereGeometry(0.052, 16, 10), this.marshmallowMat);
-    mCapFront.scale.set(1, 1, 0.35);
-    mCapFront.position.z = -0.052;
-    const mCapBack = new THREE.Mesh(new THREE.SphereGeometry(0.052, 16, 10), this.marshmallowMat);
-    mCapBack.scale.set(1, 1, 0.35);
-    mCapBack.position.z = 0.052;
+    // Build all 4 bespoke 3D food meshes and toggle visibility on selection!
+    this.foodMeshes = {};
 
-    this.marshmallowGroup.add(mBody, mCapFront, mCapBack);
-    this.skewerPivot.add(this.marshmallowGroup);
+    // 1. Plump Marshmallow
+    const gMarsh = new THREE.Group();
+    const mBody = new THREE.Mesh(new THREE.CylinderGeometry(0.052, 0.052, 0.105, 20), this.foodMat);
+    mBody.rotation.x = Math.PI / 2;
+    const mCapF = new THREE.Mesh(new THREE.SphereGeometry(0.052, 14, 10), this.foodMat);
+    mCapF.scale.set(1, 1, 0.35);
+    mCapF.position.z = -0.052;
+    const mCapB = new THREE.Mesh(new THREE.SphereGeometry(0.052, 14, 10), this.foodMat);
+    mCapB.scale.set(1, 1, 0.35);
+    mCapB.position.z = 0.052;
+    gMarsh.add(mBody, mCapF, mCapB);
+    this.foodMeshes.marshmallow = gMarsh;
+    this.foodGroup.add(gMarsh);
+
+    // 2. Sculpted Tapered Sweet Potato (红薯)
+    const gPotato = new THREE.Group();
+    const spGeo = new THREE.SphereGeometry(0.068, 20, 14);
+    const spp = spGeo.attributes.position;
+    for (let i = 0; i < spp.count; i++) {
+      const vx = spp.getX(i);
+      const vy = spp.getY(i);
+      const vz = spp.getZ(i);
+      const nz = vz / 0.068; // -1..1 along length
+      const taper = 1.0 - Math.pow(Math.abs(nz), 2.2) * 0.48;
+      const bump = 1 + Math.sin(vx * 55 + vz * 35) * 0.06 + Math.cos(vy * 45) * 0.05;
+      spp.setXYZ(i, vx * taper * 0.86 * bump, vy * taper * 0.82 * bump, vz * 1.95);
+    }
+    spGeo.computeVertexNormals();
+    const potatoMesh = new THREE.Mesh(spGeo, this.foodMat);
+    gPotato.add(potatoMesh);
+    gPotato.visible = false;
+    this.foodMeshes.sweetpotato = gPotato;
+    this.foodGroup.add(gPotato);
+
+    // 3. Grilled Sausage with Diagonal Score Cuts (炭烤香肠)
+    const gSausage = new THREE.Group();
+    const sBody = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.036, 0.22, 18), this.foodMat);
+    sBody.rotation.x = Math.PI / 2;
+    const sCapF = new THREE.Mesh(new THREE.SphereGeometry(0.036, 14, 10), this.foodMat);
+    sCapF.position.z = -0.11;
+    const sCapB = new THREE.Mesh(new THREE.SphereGeometry(0.036, 14, 10), this.foodMat);
+    sCapB.position.z = 0.11;
+    gSausage.add(sBody, sCapF, sCapB);
+    const scoreMat = new THREE.MeshStandardMaterial({ color: 0x3b1208, roughness: 0.75 });
+    for (let i = -2; i <= 2; i++) {
+      const cut = new THREE.Mesh(new THREE.TorusGeometry(0.0355, 0.0032, 6, 16), scoreMat);
+      cut.position.z = i * 0.036;
+      cut.rotation.y = 0.28;
+      gSausage.add(cut);
+    }
+    gSausage.visible = false;
+    this.foodMeshes.sausage = gSausage;
+    this.foodGroup.add(gSausage);
+
+    // 4. Golden Sweet Corn Cob with Green Husk Collar (焦香玉米)
+    const gCorn = new THREE.Group();
+    const cGeo = new THREE.CylinderGeometry(0.034, 0.048, 0.23, 18, 12);
+    cGeo.rotateX(Math.PI / 2);
+    const cp = cGeo.attributes.position;
+    for (let i = 0; i < cp.count; i++) {
+      const vx = cp.getX(i);
+      const vy = cp.getY(i);
+      const vz = cp.getZ(i);
+      const a = Math.atan2(vy, vx);
+      const kernel = 1 + Math.sin(a * 12) * 0.045 * Math.sin(vz * 130);
+      cp.setX(i, vx * kernel);
+      cp.setY(i, vy * kernel);
+    }
+    cGeo.computeVertexNormals();
+    const cMesh = new THREE.Mesh(cGeo, this.foodMat);
+    const cTip = new THREE.Mesh(new THREE.SphereGeometry(0.034, 14, 10), this.foodMat);
+    cTip.position.z = -0.115;
+    const huskMat = new THREE.MeshStandardMaterial({ color: 0x5c8a3c, roughness: 0.85, side: THREE.DoubleSide });
+    const husk = new THREE.Mesh(new THREE.ConeGeometry(0.058, 0.085, 8, 1, true), huskMat);
+    husk.rotation.x = -Math.PI / 2;
+    husk.position.z = 0.115;
+    gCorn.add(cMesh, cTip, husk);
+    gCorn.visible = false;
+    this.foodMeshes.corn = gCorn;
+    this.foodGroup.add(gCorn);
+
+    this._updateFoodColor();
+  }
+
+  setFoodType(typeId) {
+    if (!ROAST_FOODS[typeId]) return;
+    this.foodType = typeId;
+    this.toastLevel = 0;
+    this.isRoasting = false;
+    this.swapCooldown = 0.32;
+    for (const [id, group] of Object.entries(this.foodMeshes)) {
+      group.visible = id === typeId;
+    }
+    this._updateFoodColor();
+  }
+
+  getCurrentFood() {
+    return ROAST_FOODS[this.foodType] || ROAST_FOODS.marshmallow;
   }
 
   setVisible(visible) {
@@ -805,61 +956,79 @@ export class CampfireStation {
    */
   finishRoastCheck() {
     this.isRoasting = false;
-    if (this.toastLevel >= 0.58 && this.toastLevel <= 0.86) {
+    const food = this.getCurrentFood();
+    if (this.toastLevel >= 0.56 && this.toastLevel <= 0.87) {
       this.audio.playMarshmallowPerfect();
       this.swapCooldown = 0.85;
       this.toastLevel = 0;
-      return { outcome: 'perfect' };
+      return { outcome: 'perfect', food };
     }
-    if (this.toastLevel > 0.86) {
+    if (this.toastLevel > 0.87) {
       this.swapCooldown = 0.75;
       this.toastLevel = 0;
-      return { outcome: 'charred' };
+      return { outcome: 'charred', food };
     }
-    if (this.toastLevel > 0.18) {
-      return { outcome: 'underdone' };
+    if (this.toastLevel > 0.16) {
+      return { outcome: 'underdone', food };
     }
-    return { outcome: 'none' };
+    return { outcome: 'none', food };
   }
 
   isKettleBoiling() {
-    return this.fireHeat >= 0.56;
+    return this.kettleTemp >= 95;
+  }
+
+  getKettleTemp() {
+    return Math.round(this.kettleTemp);
+  }
+
+  pourOneCup() {
+    // Slightly dips temp by 2°C when pouring a steaming cup
+    this.kettleTemp = Math.max(96, this.kettleTemp - 2);
   }
 
   getFireStageLabel() {
-    if (this.fireHeat < 0.34) return '暖红余烬';
-    if (this.fireHeat < 0.56) return '柔和火苗';
-    if (this.fireHeat < 0.78) return '旺火噼啪 · 铁壶沸腾';
-    return '熊熊篝火 · 满天火星';
+    if (this.isKettleBoiling()) {
+      return this.fireHeat >= 0.72 ? '熊熊篝火 · 水已沸腾' : '旺火噼啪 · 水已烧开';
+    }
+    if (this.fireHeat < 0.38) return `暖红余烬 · 水温 ${Math.round(this.kettleTemp)}°C`;
+    return `火势正旺 · 烧水中 ${Math.round(this.kettleTemp)}°C`;
   }
 
   getRoastStatus() {
-    if (this.swapCooldown > 0) return { label: '换上新棉花糖…', state: 'fresh' };
-    if (this.toastLevel < 0.25) return { label: '雪白软绵', state: 'raw' };
-    if (this.toastLevel < 0.58) return { label: '微微上色…', state: 'warming' };
-    if (this.toastLevel <= 0.86) return { label: '焦糖金黄 · 松手出炉!', state: 'perfect' };
-    return { label: '烤焦冒烟啦!', state: 'charred' };
+    const f = this.getCurrentFood();
+    if (this.swapCooldown > 0) return { label: `换上新${f.name}…`, state: 'fresh' };
+    if (this.toastLevel < 0.25) return { label: f.rawLabel, state: 'raw' };
+    if (this.toastLevel < 0.56) return { label: f.warmLabel, state: 'warming' };
+    if (this.toastLevel <= 0.87) return { label: f.perfectLabel, state: 'perfect' };
+    return { label: f.charredLabel, state: 'charred' };
   }
 
-  _updateMarshmallowColor() {
+  _updateFoodColor() {
+    const f = this.getCurrentFood();
     const t = Math.min(1, Math.max(0, this.toastLevel));
-    const cRaw = new THREE.Color(0xfffaf2);
-    const cWarm = new THREE.Color(0xf2cb82);
-    const cGold = new THREE.Color(0xc46e22);
-    const cChar = new THREE.Color(0x261a14);
+    const cRaw = new THREE.Color(f.colors[0]);
+    const cWarm = new THREE.Color(f.colors[1]);
+    const cGold = new THREE.Color(f.colors[2]);
+    const cChar = new THREE.Color(f.colors[3]);
 
     if (t < 0.45) {
-      this.marshmallowMat.color.copy(cRaw).lerp(cWarm, t / 0.45);
-      this.marshmallowMat.emissive.setHex(0x000000);
-      this.marshmallowMat.emissiveIntensity = 0;
-    } else if (t < 0.78) {
-      this.marshmallowMat.color.copy(cWarm).lerp(cGold, (t - 0.45) / 0.33);
-      this.marshmallowMat.emissive.setHex(0x883a08);
-      this.marshmallowMat.emissiveIntensity = ((t - 0.45) / 0.33) * 0.22;
+      this.foodMat.color.copy(cRaw).lerp(cWarm, t / 0.45);
+      this.foodMat.roughness = 0.66 - (t / 0.45) * 0.16;
+      this.foodMat.emissive.setHex(0x000000);
+      this.foodMat.emissiveIntensity = 0;
+    } else if (t < 0.8) {
+      const k = (t - 0.45) / 0.35;
+      this.foodMat.color.copy(cWarm).lerp(cGold, k);
+      this.foodMat.roughness = 0.5 - k * 0.16; // glossy caramelized / sizzling sheen!
+      this.foodMat.emissive.setHex(f.emissive);
+      this.foodMat.emissiveIntensity = k * 0.26;
     } else {
-      this.marshmallowMat.color.copy(cGold).lerp(cChar, (t - 0.78) / 0.22);
-      this.marshmallowMat.emissive.setHex(0x661a00);
-      this.marshmallowMat.emissiveIntensity = Math.max(0, 0.24 - (t - 0.78) * 0.9);
+      const k = (t - 0.8) / 0.2;
+      this.foodMat.color.copy(cGold).lerp(cChar, k);
+      this.foodMat.roughness = 0.34 + k * 0.58;
+      this.foodMat.emissive.setHex(0x661a00);
+      this.foodMat.emissiveIntensity = Math.max(0, 0.24 - k * 0.24);
     }
   }
 
@@ -890,9 +1059,9 @@ export class CampfireStation {
           old.endMat?.dispose();
         }
 
-        // Stoke the fire!
-        this.fuelSeconds = Math.min(95, this.fuelSeconds + 24);
-        this.targetHeat = Math.min(1.0, this.targetHeat + 0.22);
+        // Stoke the fire generously so even 1 log brings the fire & kettle to a lively boil!
+        this.fuelSeconds = Math.min(140, this.fuelSeconds + 42);
+        this.targetHeat = Math.min(1.0, this.targetHeat + 0.32);
         this.burstSparks(28, 1.25);
         this.audio.playLogTossFlare(this.targetHeat);
       } else {
@@ -932,15 +1101,34 @@ export class CampfireStation {
       }
     }
 
-    // 3. Fire heat decay & smooth transition
+    // 3. Fire heat decay & kettle water thermal physics
     if (this.fuelSeconds > 0) {
       this.fuelSeconds = Math.max(0, this.fuelSeconds - dt);
-      const baseFromFuel = 0.28 + Math.min(0.72, (this.fuelSeconds / 70) * 0.72);
-      this.targetHeat = Math.max(baseFromFuel, this.targetHeat - dt * 0.015);
+      const baseFromFuel = 0.32 + Math.min(0.68, (this.fuelSeconds / 80) * 0.68);
+      this.targetHeat = Math.max(baseFromFuel, this.targetHeat - dt * 0.008);
     } else {
-      this.targetHeat = Math.max(0.24, this.targetHeat - dt * 0.02);
+      this.targetHeat = Math.max(0.28, this.targetHeat - dt * 0.012);
     }
     this.fireHeat += (this.targetHeat - this.fireHeat) * (1 - Math.exp(-3.2 * dt));
+
+    // Kettle heats up briskly whenever fire has fuel (even 1 log boils water in ~4s!) and cools very slowly
+    if (this.fireHeat >= 0.42 || this.fuelSeconds > 0) {
+      const heatRate = 8.5 + Math.max(0, this.fireHeat - 0.35) * 30.0;
+      this.kettleTemp = Math.min(100, this.kettleTemp + heatRate * dt);
+      if (this.kettleTemp >= 99 && !this.hadBoiledNotified) {
+        this.hadBoiledNotified = true;
+        this.audio.playKettleBoilReady?.();
+      }
+    } else {
+      // Gentle resting embers still keep kettle warm (~72°C) and cool very slowly from 100°C
+      const targetRestTemp = 72;
+      if (this.kettleTemp < targetRestTemp) {
+        this.kettleTemp = Math.min(targetRestTemp, this.kettleTemp + 2.5 * dt);
+      } else {
+        this.kettleTemp = Math.max(targetRestTemp, this.kettleTemp - 1.1 * dt);
+      }
+      if (this.kettleTemp < 90) this.hadBoiledNotified = false;
+    }
 
     // Update shaders & starter charred logs
     this.emberUniforms.uTime.value = elapsed;
@@ -1048,11 +1236,11 @@ export class CampfireStation {
     stPos.needsUpdate = true;
     stAlpha.needsUpdate = true;
 
-    // 7. Foreground Marshmallow Roasting Skewer
+    // 7. Foreground Multi-Food Roasting Skewer
     if (this.swapCooldown > 0) {
       this.swapCooldown = Math.max(0, this.swapCooldown - dt);
       if (this.swapCooldown === 0) {
-        this._updateMarshmallowColor();
+        this._updateFoodColor();
       }
     }
 
@@ -1060,9 +1248,17 @@ export class CampfireStation {
     this.roastExtend += (targetExtend - this.roastExtend) * (1 - Math.exp(-8.5 * dt));
 
     if (this.isRoasting && this.roastExtend > 0.55) {
-      const rate = 0.095 + this.fireHeat * 0.145;
+      const f = this.getCurrentFood();
+      const rate = (0.1 + this.fireHeat * 0.145) * (f.roastSpeed || 1.0);
       this.toastLevel = Math.min(1.0, this.toastLevel + rate * dt);
-      this._updateMarshmallowColor();
+      this._updateFoodColor();
+
+      // Subtle cozy sizzling sound while roasting over flames!
+      this.sizzleTimer -= dt;
+      if (this.sizzleTimer <= 0) {
+        this.sizzleTimer = 0.18 + Math.random() * 0.22;
+        this.audio.playSizzleTick?.(this.foodType === 'sausage' ? 1.25 : 0.75);
+      }
     }
 
     // Position skewer smoothly in camera foreground
@@ -1085,14 +1281,14 @@ export class CampfireStation {
     this.roastRig.quaternion.copy(camera.quaternion);
 
     const idleBreath = Math.sin(elapsed * 1.8) * 0.018;
-    const swapDip = this.swapCooldown > 0 ? Math.sin((this.swapCooldown / 0.85) * Math.PI) * 0.48 : 0;
+    const swapDip = this.swapCooldown > 0 ? Math.sin((this.swapCooldown / 0.85) * Math.PI) * 0.42 : 0;
     this.skewerPivot.position.set(0, -swapDip, 0);
     this.skewerPivot.rotation.set(
       0.16 - ext * 0.18 + idleBreath,
       0.24 - ext * 0.24,
       0
     );
-    // Gently twist skewer while roasting so marshmallow toasts evenly!
-    this.marshmallowGroup.rotation.z = this.isRoasting ? elapsed * 1.65 : elapsed * 0.2;
+    // Gently twist skewer while roasting so food browns evenly!
+    this.foodGroup.rotation.z = this.isRoasting ? elapsed * 1.65 : elapsed * 0.2;
   }
 }
