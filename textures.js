@@ -1,5 +1,9 @@
 import * as THREE from 'three';
 
+export const IS_MOBILE =
+  typeof window !== 'undefined' &&
+  (window.innerWidth <= 820 || /Mobi|Android|iPhone|iPad|MicroMessenger/i.test(navigator.userAgent));
+
 export function mulberry32(seed) {
   let a = seed >>> 0;
   return function () {
@@ -67,7 +71,7 @@ function lerp(a, b, t) {
  * with matching bump/roughness maps so sunlight glints softly off damp moss & soil!
  */
 export function createRealisticForestFloorMaps() {
-  const size = 1024;
+  const size = IS_MOBILE ? 512 : 1024;
   const colC = makeCanvas(size, size);
   const bumpC = makeCanvas(size, size);
   const ctx = colC.getContext('2d');
@@ -75,9 +79,11 @@ export function createRealisticForestFloorMaps() {
 
   const img = ctx.createImageData(size, size);
   const bImg = bCtx.createImageData(size, size);
-  const fbm = makeNoise2D(901, 128);
-  const fbm2 = makeNoise2D(977, 128);
+  const fbm = makeNoise2D(901, IS_MOBILE ? 64 : 128);
+  const fbm2 = makeNoise2D(977, IS_MOBILE ? 64 : 128);
   const rand = mulberry32(955);
+  const octHi = IS_MOBILE ? 2 : 4;
+  const octLo = IS_MOBILE ? 2 : 3;
 
   for (let y = 0; y < size; y++) {
     for (let x = 0; x < size; x++) {
@@ -85,9 +91,9 @@ export function createRealisticForestFloorMaps() {
       const u = x / size;
       const v = y / size;
 
-      const macro = fbm(u * 6, v * 6, 4);
-      const med = fbm2(u * 20, v * 20, 4);
-      const micro = fbm(u * 58, v * 58, 3);
+      const macro = fbm(u * 6, v * 6, octHi);
+      const med = fbm2(u * 20, v * 20, octHi);
+      const micro = fbm(u * 58, v * 58, octLo);
       const grit = (rand() - 0.5) * 14;
 
       // Blend rich dark forest loam with velvety olive/emerald woodland moss patches
@@ -364,18 +370,20 @@ export function getFoliageCardTexture(type) {
  */
 export function createAxeTextures() {
   // 1. Hickory Handle Wood Grain
-  const hc = makeCanvas(256, 512);
+  const hw = IS_MOBILE ? 128 : 256;
+  const hh = IS_MOBILE ? 256 : 512;
+  const hc = makeCanvas(hw, hh);
   const hctx = hc.getContext('2d');
-  const hImg = hctx.createImageData(256, 512);
+  const hImg = hctx.createImageData(hw, hh);
   const fbm = makeNoise2D(303, 64);
-  for (let y = 0; y < 512; y++) {
-    for (let x = 0; x < 256; x++) {
-      const idx = (y * 256 + x) * 4;
-      const u = x / 256;
-      const v = y / 512;
-      const warp = (fbm(u * 4, v * 2, 3) - 0.5) * 0.3;
+  for (let y = 0; y < hh; y++) {
+    for (let x = 0; x < hw; x++) {
+      const idx = (y * hw + x) * 4;
+      const u = x / hw;
+      const v = y / hh;
+      const warp = (fbm(u * 4, v * 2, 2) - 0.5) * 0.3;
       const ring = Math.sin((u * 14 + warp * 5) * Math.PI * 2) * 0.5 + 0.5;
-      const fine = fbm(u * 32, v * 8, 3);
+      const fine = fbm(u * 32, v * 8, 2);
       const t = ring * 0.45 + fine * 0.55;
       hImg.data[idx] = clampB(lerp(118, 184, t));
       hImg.data[idx + 1] = clampB(lerp(76, 132, t));
@@ -389,14 +397,15 @@ export function createAxeTextures() {
   handleMap.colorSpace = THREE.SRGBColorSpace;
 
   // 2. Hammered Forged Steel Bump/Roughness Map
-  const sc = makeCanvas(256, 256);
+  const ss = IS_MOBILE ? 128 : 256;
+  const sc = makeCanvas(ss, ss);
   const sctx = sc.getContext('2d');
-  const sImg = sctx.createImageData(256, 256);
+  const sImg = sctx.createImageData(ss, ss);
   const sNoise = makeNoise2D(404, 64);
-  for (let y = 0; y < 256; y++) {
-    for (let x = 0; x < 256; x++) {
-      const idx = (y * 256 + x) * 4;
-      const n = sNoise((x / 256) * 18, (y / 256) * 18, 4);
+  for (let y = 0; y < ss; y++) {
+    for (let x = 0; x < ss; x++) {
+      const idx = (y * ss + x) * 4;
+      const n = sNoise((x / ss) * 18, (y / ss) * 18, IS_MOBILE ? 2 : 4);
       const v = clampB(n * 255);
       sImg.data[idx] = sImg.data[idx + 1] = sImg.data[idx + 2] = v;
       sImg.data[idx + 3] = 255;
@@ -412,8 +421,10 @@ export function createAxeTextures() {
 /**
  * Generates mossy granite boulder PBR texture (mossy cap + rough stone body).
  */
+let cachedMossyRockTex = null;
 export function createMossyRockTexture() {
-  const size = 256;
+  if (cachedMossyRockTex) return cachedMossyRockTex;
+  const size = IS_MOBILE ? 128 : 256;
   const c = makeCanvas(size, size);
   const ctx = c.getContext('2d');
   const img = ctx.createImageData(size, size);
@@ -423,7 +434,7 @@ export function createMossyRockTexture() {
       const idx = (y * size + x) * 4;
       const u = x / size;
       const v = y / size;
-      const n = fbm(u * 10, v * 10, 4);
+      const n = fbm(u * 10, v * 10, IS_MOBILE ? 2 : 4);
       const moss = Math.max(0, Math.min(1, (0.48 - v) * 3.0 + (n - 0.5) * 0.8));
       const sr = 92 + n * 48;
       const sg = 94 + n * 46;
@@ -437,5 +448,6 @@ export function createMossyRockTexture() {
   ctx.putImageData(img, 0, 0);
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
+  cachedMossyRockTex = tex;
   return tex;
 }

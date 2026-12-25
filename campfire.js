@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { getSpeciesAssets } from './trees.js';
-import { createMossyRockTexture } from './textures.js';
+import { createMossyRockTexture, IS_MOBILE } from './textures.js';
 
 const MAX_BURNING_LOGS = 9;
 const SPARK_COUNT = 75;
@@ -375,9 +375,11 @@ export class CampfireStation {
   _buildLights() {
     this.fireLight = new THREE.PointLight(0xff7e2b, 4.8, 18, 1.6);
     this.fireLight.position.set(0, 0.95, 0);
-    this.fireLight.castShadow = true;
-    this.fireLight.shadow.mapSize.set(1024, 1024);
-    this.fireLight.shadow.bias = -0.0012;
+    if (!IS_MOBILE) {
+      this.fireLight.castShadow = true;
+      this.fireLight.shadow.mapSize.set(512, 512);
+      this.fireLight.shadow.bias = -0.0012;
+    }
     this.root.add(this.fireLight);
 
     this.emberGlowLight = new THREE.PointLight(0xff3e08, 1.8, 6.5, 1.8);
@@ -1072,10 +1074,13 @@ export class CampfireStation {
     up.crossVectors(right, fwd).normalize();
 
     const ext = this.roastExtend;
+    const isPortrait = camera.aspect < 0.85;
+    const rightBase = isPortrait ? 0.28 : 0.44;
+    const rightShift = isPortrait ? 0.22 : 0.34;
     this.roastRig.position
       .copy(camera.position)
       .addScaledVector(fwd, 0.72 + ext * 0.62)
-      .addScaledVector(right, 0.44 - ext * 0.34)
+      .addScaledVector(right, rightBase - ext * rightShift)
       .addScaledVector(up, -0.34 + ext * 0.04);
     this.roastRig.quaternion.copy(camera.quaternion);
 

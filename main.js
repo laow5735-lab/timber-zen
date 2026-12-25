@@ -12,6 +12,7 @@ import {
   getFoliageCardTexture,
   createAxeTextures,
   createMossyRockTexture,
+  IS_MOBILE,
 } from './textures.js';
 import { BuckingStation } from './bucking.js';
 import { SplittingStation } from './splitting.js';
@@ -215,13 +216,13 @@ let bannerTimeout = null;
 // ======================== THREE.JS SCENE & PMREM ========================
 const scene = new THREE.Scene();
 const renderer = new THREE.WebGLRenderer({
-  antialias: true,
+  antialias: !IS_MOBILE,
   powerPreference: 'high-performance',
 });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, IS_MOBILE ? 1.5 : 2));
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.shadowMap.type = IS_MOBILE ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.08;
 wrap.appendChild(renderer.domElement);
@@ -233,6 +234,15 @@ const camera = new THREE.PerspectiveCamera(
   140
 );
 
+function updateResponsiveCamera() {
+  const aspect = window.innerWidth / Math.max(1, window.innerHeight);
+  camera.aspect = aspect;
+  // Widen vertical FOV gently on tall portrait phone screens so tree, axe & campfire frame comfortably
+  camera.fov = aspect < 0.85 ? Math.min(64, 50 + (0.85 - aspect) * 32) : 50;
+  camera.updateProjectionMatrix();
+}
+updateResponsiveCamera();
+
 const pmremGen = new THREE.PMREMGenerator(renderer);
 let envRenderTarget = null;
 
@@ -242,7 +252,8 @@ scene.add(hemiLight);
 
 const sunLight = new THREE.DirectionalLight(0xfff0cc, 2.85);
 sunLight.castShadow = true;
-sunLight.shadow.mapSize.set(2048, 2048);
+const shadowRes = IS_MOBILE ? 1024 : 2048;
+sunLight.shadow.mapSize.set(shadowRes, shadowRes);
 sunLight.shadow.camera.near = 2;
 sunLight.shadow.camera.far = 60;
 sunLight.shadow.camera.left = -16;
@@ -577,8 +588,9 @@ function buildRealisticForest() {
   }
   frondGeo.computeVertexNormals();
 
-  for (let cluster = 0; cluster < 40; cluster++) {
-    const ca = (cluster / 40) * Math.PI * 2 + (Math.random() - 0.5) * 0.35;
+  const fernClusters = IS_MOBILE ? 22 : 40;
+  for (let cluster = 0; cluster < fernClusters; cluster++) {
+    const ca = (cluster / fernClusters) * Math.PI * 2 + (Math.random() - 0.5) * 0.35;
     const dist = 3.2 + Math.pow(Math.random(), 0.72) * 14.0;
     const fx = Math.cos(ca) * dist;
     const fz = Math.sin(ca) * dist;
@@ -586,12 +598,12 @@ function buildRealisticForest() {
     fernGroup.position.set(fx, 0, fz);
     fernGroup.scale.setScalar(0.65 + Math.random() * 0.7);
 
-    const fronds = 5 + (cluster % 3);
+    const fronds = IS_MOBILE ? 4 : 5 + (cluster % 3);
     for (let f = 0; f < fronds; f++) {
       const m = new THREE.Mesh(frondGeo, fernMat);
       m.rotation.y = (f / fronds) * Math.PI * 2 + (Math.random() - 0.5) * 0.3;
       m.rotation.x = 0.25 + Math.random() * 0.22;
-      m.castShadow = dist < 10;
+      m.castShadow = !IS_MOBILE && dist < 10;
       m.receiveShadow = true;
       fernGroup.add(m);
     }
@@ -609,6 +621,7 @@ function buildRealisticForest() {
     bp.setZ(i, t * t * 0.08);
   }
   bladeGeo.computeVertexNormals();
+  const grassCount = IS_MOBILE ? 850 : 2000;
   const grassInst = new THREE.InstancedMesh(
     bladeGeo,
     new THREE.MeshStandardMaterial({
@@ -616,12 +629,12 @@ function buildRealisticForest() {
       roughness: 0.88,
       side: THREE.DoubleSide,
     }),
-    2000
+    grassCount
   );
   grassInst.receiveShadow = true;
   const dummy = new THREE.Object3D();
   const cTmp = new THREE.Color();
-  for (let i = 0; i < 2000; i++) {
+  for (let i = 0; i < grassCount; i++) {
     const tuft = Math.floor(i / 5);
     const a = (tuft * 2.39996) % (Math.PI * 2);
     const dist = 2.35 + Math.pow((tuft % 400) / 400, 0.72) * 16.5;
@@ -648,8 +661,9 @@ function buildRealisticForest() {
   const birchAssets = getSpeciesAssets('birch');
   const bgCardGeo = new THREE.PlaneGeometry(1, 1);
 
-  for (let i = 0; i < 40; i++) {
-    const a = (i / 40) * Math.PI * 2 + (Math.random() - 0.5) * 0.2;
+  const bgTreeCount = IS_MOBILE ? 24 : 40;
+  for (let i = 0; i < bgTreeCount; i++) {
+    const a = (i / bgTreeCount) * Math.PI * 2 + (Math.random() - 0.5) * 0.2;
     const dist = 13.5 + Math.random() * 23.0;
     const tx = Math.cos(a) * dist;
     const tz = Math.sin(a) * dist;
@@ -666,11 +680,12 @@ function buildRealisticForest() {
       spPick.plainBarkMat
     );
     tr.position.y = h * 0.39;
-    tr.castShadow = dist < 20;
+    tr.castShadow = !IS_MOBILE && dist < 20;
     bgTree.add(tr);
 
-    for (let t = 0; t < 5; t++) {
-      const frac = t / 4;
+    const tiers = IS_MOBILE ? 3 : 5;
+    for (let t = 0; t < tiers; t++) {
+      const frac = t / Math.max(1, tiers - 1);
       const cy = h * 0.34 + frac * (h * 0.62);
       const spread = (1 - frac * 0.6) * 3.4 + 1.1;
       for (let p = 0; p < 2; p++) {
@@ -679,7 +694,7 @@ function buildRealisticForest() {
         card.rotation.y = p * (Math.PI * 0.5) + Math.random() * 0.8;
         card.rotation.x = (Math.random() - 0.5) * 0.32;
         card.scale.set(spread, spread * 0.9, 1);
-        card.castShadow = dist < 19;
+        card.castShadow = !IS_MOBILE && dist < 19;
         bgTree.add(card);
       }
     }
@@ -812,7 +827,11 @@ const woodChips = [];
 const fallingLeaves = [];
 const dustPuffs = [];
 const chipGeo = new THREE.BoxGeometry(0.042, 0.11, 0.016);
-const leafGeo = new THREE.PlaneGeometry(0.18, 0.16);
+const leafShape = new THREE.Shape();
+leafShape.moveTo(0, -0.09);
+leafShape.quadraticCurveTo(0.068, 0, 0, 0.1);
+leafShape.quadraticCurveTo(-0.068, 0, 0, -0.09);
+const leafGeo = new THREE.ShapeGeometry(leafShape, 5);
 const dustGeo = new THREE.DodecahedronGeometry(0.28, 1);
 
 function spawnChopChips(worldPos, outDirX, outDirZ, colorHex, count = 20, isPower = false) {
@@ -1319,7 +1338,7 @@ function showFellCollectToast() {
   const spName = activeTree?.species?.name || '原木';
   showToast('✦ 轰然倒下 ✦', `收集这棵${spName}放进林间原木堆`, [
     {
-      label: '收集原木 (+1) · 砍下一棵 (Space)',
+      label: IS_MOBILE ? '收集原木 (+1) · 砍下一棵' : '收集原木 (+1) · 砍下一棵 (Space)',
       primary: true,
       onClick: () => collectCurrentFelledTree(false),
     },
@@ -1732,8 +1751,7 @@ function setupUI() {
   });
 
   window.addEventListener('resize', () => {
-    camera.aspect = window.innerWidth / window.innerHeight;
-    camera.updateProjectionMatrix();
+    updateResponsiveCamera();
     renderer.setSize(window.innerWidth, window.innerHeight);
   });
 }
@@ -1784,11 +1802,12 @@ function updateAxeRig(dt, elapsed) {
   camRight.crossVectors(camForward, camera.up).normalize();
   camUp.crossVectors(camRight, camForward).normalize();
 
+  const isPortrait = camera.aspect < 0.85;
   axeRig.position
     .copy(camera.position)
-    .addScaledVector(camForward, 1.32)
-    .addScaledVector(camRight, 0.5)
-    .addScaledVector(camUp, -0.44);
+    .addScaledVector(camForward, isPortrait ? 1.24 : 1.32)
+    .addScaledVector(camRight, isPortrait ? 0.34 : 0.5)
+    .addScaledVector(camUp, isPortrait ? -0.48 : -0.44);
   axeRig.quaternion.copy(camera.quaternion);
 
   const breath = Math.sin(elapsed * 2.2) * 0.028;
@@ -2020,16 +2039,21 @@ function animate() {
 
 // ======================== BOOTSTRAP ========================
 async function boot() {
-  loaderBar.style.width = '28%';
-  await new Promise((r) => setTimeout(r, 30));
+  const yieldFrame = () => new Promise((r) => setTimeout(r, 16));
+  loaderBar.style.width = '18%';
+  await yieldFrame();
 
-  loaderStatus.textContent = '搭建林间伐木场、截木架与木柴棚…';
+  loaderStatus.textContent = '铺设苔藓林地与山谷光影…';
   buildSunbeams();
   buildRealisticForest();
+  loaderBar.style.width = '58%';
+  await yieldFrame();
+
+  loaderStatus.textContent = '整备伐木斧、截木架与林间篝火…';
   buildFellingAxe();
   applyAtmosphere('morning');
   loaderBar.style.width = '84%';
-  await new Promise((r) => setTimeout(r, 40));
+  await yieldFrame();
 
   setupUI();
   updateInventoryUI();
@@ -2043,7 +2067,7 @@ async function boot() {
 
   setTimeout(() => {
     loaderEl.classList.add('fade-out');
-  }, 240);
+  }, 180);
 }
 
 boot();

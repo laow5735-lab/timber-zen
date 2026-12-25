@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { mulberry32, makeNoise2D, getFoliageCardTexture } from './textures.js';
+import { mulberry32, makeNoise2D, getFoliageCardTexture, IS_MOBILE } from './textures.js';
 
 export const CHOP_Y = 1.08;
 export const NOTCH_BELOW = 0.14;
@@ -101,8 +101,8 @@ export function getSpeciesAssets(speciesId) {
   if (speciesAssetCache.has(speciesId)) return speciesAssetCache.get(speciesId);
   const sp = TREE_SPECIES[speciesId] || TREE_SPECIES.pine;
 
-  const w = 512;
-  const h = 512;
+  const w = IS_MOBILE ? 256 : 512;
+  const h = IS_MOBILE ? 256 : 512;
   const barkCanvas = makeCanvas(w, h);
   const bumpCanvas = makeCanvas(w, h);
   const innerCanvas = makeCanvas(w, h);
@@ -115,8 +115,8 @@ export function getSpeciesAssets(speciesId) {
   const bpImg = bpCtx.createImageData(w, h);
   const iImg = iCtx.createImageData(w, h);
 
-  const fbm = makeNoise2D(sp.seed);
-  const fbm2 = makeNoise2D(sp.seed + 71);
+  const fbm = makeNoise2D(sp.seed, IS_MOBILE ? 64 : 128);
+  const fbm2 = makeNoise2D(sp.seed + 71, IS_MOBILE ? 64 : 128);
   const rand = mulberry32(sp.seed + 19);
 
   for (let y = 0; y < h; y++) {
@@ -220,15 +220,18 @@ export function getSpeciesAssets(speciesId) {
   innerTex.anisotropy = 8;
 
   // End-grain stump top texture
-  const ringCanvas = makeCanvas(512, 512);
+  const rSize = IS_MOBILE ? 256 : 512;
+  const rHalf = rSize * 0.5;
+  const rScale = rHalf - 3;
+  const ringCanvas = makeCanvas(rSize, rSize);
   const rCtx = ringCanvas.getContext('2d');
-  const rImg = rCtx.createImageData(512, 512);
-  for (let y = 0; y < 512; y++) {
-    for (let x = 0; x < 512; x++) {
-      const dx = (x - 256) / 250;
-      const dy = (y - 256) / 250;
+  const rImg = rCtx.createImageData(rSize, rSize);
+  for (let y = 0; y < rSize; y++) {
+    for (let x = 0; x < rSize; x++) {
+      const dx = (x - rHalf) / rScale;
+      const dy = (y - rHalf) / rScale;
       const dist = Math.hypot(dx, dy);
-      const wob = (fbm(dx * 2.5 + 3, dy * 2.5 + 3, 3) - 0.5) * 0.1;
+      const wob = (fbm(dx * 2.5 + 3, dy * 2.5 + 3, IS_MOBILE ? 2 : 3) - 0.5) * 0.1;
       const ring = Math.pow(0.5 + 0.5 * Math.sin((dist + wob) * 26 * Math.PI * 2), 2.2);
       const sap = Math.max(0, Math.min(1, (dist - 0.5) / 0.38));
       let rr = lerp(sp.innerDark[0], sp.innerLight[0], sap * 0.7 + 0.25);
@@ -243,7 +246,7 @@ export function getSpeciesAssets(speciesId) {
         gg = lerp(gg, sp.barkLight[1], bt);
         bb = lerp(bb, sp.barkLight[2], bt);
       }
-      const idx = (y * 512 + x) * 4;
+      const idx = (y * rSize + x) * 4;
       rImg.data[idx] = clampB(rr);
       rImg.data[idx + 1] = clampB(gg);
       rImg.data[idx + 2] = clampB(bb);
