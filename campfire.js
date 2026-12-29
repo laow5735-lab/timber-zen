@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { getSpeciesAssets } from './trees.js';
 import { createMossyRockTexture, IS_MOBILE } from './textures.js';
+import { t, getFoodText } from './i18n.js';
 
 const MAX_BURNING_LOGS = 9;
 const SPARK_COUNT = 75;
@@ -988,20 +989,21 @@ export class CampfireStation {
   }
 
   getFireStageLabel() {
+    const temp = Math.round(this.kettleTemp);
     if (this.isKettleBoiling()) {
-      return this.fireHeat >= 0.72 ? '熊熊篝火 · 水已沸腾' : '旺火噼啪 · 水已烧开';
+      return this.fireHeat >= 0.72 ? t('fireStageRoaring') : t('fireStageBoiling');
     }
-    if (this.fireHeat < 0.38) return `暖红余烬 · 水温 ${Math.round(this.kettleTemp)}°C`;
-    return `火势正旺 · 烧水中 ${Math.round(this.kettleTemp)}°C`;
+    if (this.fireHeat < 0.38) return t('fireStageEmbers', { t: temp });
+    return t('fireStageHeating', { t: temp });
   }
 
   getRoastStatus() {
-    const f = this.getCurrentFood();
-    if (this.swapCooldown > 0) return { label: `换上新${f.name}…`, state: 'fresh' };
-    if (this.toastLevel < 0.25) return { label: f.rawLabel, state: 'raw' };
-    if (this.toastLevel < 0.56) return { label: f.warmLabel, state: 'warming' };
-    if (this.toastLevel <= 0.87) return { label: f.perfectLabel, state: 'perfect' };
-    return { label: f.charredLabel, state: 'charred' };
+    const ft = getFoodText(this.foodType);
+    if (this.swapCooldown > 0) return { label: t('roastSwap', { name: ft.name }), state: 'fresh' };
+    if (this.toastLevel < 0.25) return { label: ft.raw, state: 'raw' };
+    if (this.toastLevel < 0.56) return { label: ft.warm, state: 'warming' };
+    if (this.toastLevel <= 0.87) return { label: ft.perfect, state: 'perfect' };
+    return { label: ft.charred, state: 'charred' };
   }
 
   _updateFoodColor() {

@@ -4,15 +4,16 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>伐木听风 · 伐树·截木·劈柴·围炉</title>
-  <link rel="stylesheet" href="./style.css?v=4" />
+  <link rel="stylesheet" href="./style.css?v=5" />
   <script type="importmap">
     {
       "imports": {
         "three": "./three.module.js",
-        "./textures.js": "./textures.js?v=4",
-        "./trees.js": "./trees.js?v=4",
-        "./campfire.js": "./campfire.js?v=4",
-        "./audio.js": "./audio.js?v=4"
+        "./i18n.js": "./i18n.js?v=5",
+        "./textures.js": "./textures.js?v=5",
+        "./trees.js": "./trees.js?v=5",
+        "./campfire.js": "./campfire.js?v=5",
+        "./audio.js": "./audio.js?v=5"
       }
     }
   </script>
@@ -23,39 +24,39 @@
   <!-- Minimalist Loading Curtain -->
   <div id="loader" class="loader">
     <div class="loader-inner">
-      <div class="loader-title">伐木听风</div>
-      <div class="loader-sub" id="loader-status">踏入晨雾松林，整备伐木场…</div>
+      <div class="loader-title" id="loader-title">Timber Zen</div>
+      <div class="loader-sub" id="loader-status">…</div>
       <div class="loader-bar-track">
         <div class="loader-bar-fill" id="loader-bar"></div>
       </div>
     </div>
   </div>
 
-  <!-- Top-Center 3-Stage Lumberjack Pipeline Bar -->
+  <!-- Top-Center 4-Stage Lumberjack Pipeline Bar -->
   <div class="top-hud">
-    <div class="stage-bar" role="tablist" aria-label="伐木流程切换">
+    <div class="stage-bar" role="tablist" aria-label="Stages">
       <button class="stage-tab active" data-stage="fell" role="tab" aria-selected="true">
         <span class="stage-num">①</span>
-        <span>伐树</span>
-        <span class="stage-badge" id="badge-trees">0棵</span>
+        <span data-i18n="tabFell">伐树</span>
+        <span class="stage-badge" id="badge-trees">0</span>
       </button>
       <span class="stage-arrow">›</span>
       <button class="stage-tab" data-stage="buck" role="tab" aria-selected="false">
         <span class="stage-num">②</span>
-        <span>截木</span>
-        <span class="stage-badge" id="badge-trunks">0根</span>
+        <span data-i18n="tabBuck">截木</span>
+        <span class="stage-badge" id="badge-trunks">0</span>
       </button>
       <span class="stage-arrow">›</span>
       <button class="stage-tab" data-stage="split" role="tab" aria-selected="false">
         <span class="stage-num">③</span>
-        <span>劈柴</span>
-        <span class="stage-badge" id="badge-rounds">0段</span>
+        <span data-i18n="tabSplit">劈柴</span>
+        <span class="stage-badge" id="badge-rounds">0</span>
       </button>
       <span class="stage-arrow">›</span>
-      <button class="stage-tab stage-tab-fire" data-stage="campfire" role="tab" aria-selected="false" title="用劈好的柴生篝火、煮茶、烤棉花糖 (4)">
+      <button class="stage-tab stage-tab-fire" data-stage="campfire" role="tab" aria-selected="false">
         <span class="stage-num">④</span>
-        <span>围炉</span>
-        <span class="stage-badge fire-badge" id="badge-firewood">🔥 0柴</span>
+        <span data-i18n="tabCampfire">围炉</span>
+        <span class="stage-badge fire-badge" id="badge-firewood">🔥 0</span>
       </button>
     </div>
 
@@ -111,15 +112,15 @@
     </div>
 
     <div class="campfire-actions">
-      <button id="toss-log-btn" class="cf-btn primary" title="丢一根柴进火堆 (Space)">
-        <span>🪵 添柴</span>
+      <button id="toss-log-btn" class="cf-btn primary">
+        <span id="add-log-btn-text" data-i18n="btnAddLog">🪵 添柴</span>
         <span class="cf-count" id="cf-firewood-count">0</span>
       </button>
-      <button id="roast-hold-btn" class="cf-btn" title="按住伸出木叉烧烤 (或长按屏幕 / R)">
+      <button id="roast-hold-btn" class="cf-btn">
         <span id="roast-btn-text">🍡 按住烤棉花糖</span>
         <span class="cf-count" id="cf-marshmallow-count">0</span>
       </button>
-      <button id="pour-tea-btn" class="cf-btn" title="水烧开后点击倒一杯林间热茶">
+      <button id="pour-tea-btn" class="cf-btn">
         <span id="tea-btn-text">🫖 煮水 42°</span>
       </button>
     </div>
@@ -127,14 +128,14 @@
 
   <!-- Bottom-Left Minimal Controls -->
   <div class="corner-left">
-    <button id="menu-btn" class="icon-btn" title="树种、气候与库存设置" aria-label="打开菜单" aria-expanded="false">
+    <button id="menu-btn" class="icon-btn" aria-label="Menu" aria-expanded="false">
       <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
         <line x1="4" y1="7" x2="20" y2="7"></line>
         <line x1="4" y1="12" x2="20" y2="12"></line>
         <line x1="4" y1="17" x2="20" y2="17"></line>
       </svg>
     </button>
-    <button id="sound-btn" class="icon-btn" title="音效开关 (M)" aria-label="切换音效">
+    <button id="sound-btn" class="icon-btn" aria-label="Sound">
       <svg id="icon-sound-on" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
         <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
         <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
@@ -146,64 +147,65 @@
         <line x1="17" y1="9" x2="23" y2="15"></line>
       </svg>
     </button>
+    <button id="lang-btn" class="icon-btn lang-btn" title="Switch Language (L)" aria-label="Switch Language">EN</button>
   </div>
 
   <!-- Minimalist Translucent Menu Drawer -->
-  <aside id="menu-panel" class="menu-panel hidden" aria-label="伐木场设置">
+  <aside id="menu-panel" class="menu-panel hidden" aria-label="Settings">
     <div class="menu-header">
-      <div class="menu-title">伐木听风</div>
-      <div class="menu-subtitle">Timber Zen</div>
+      <div class="menu-title" data-i18n="brandTitle">伐木听风</div>
+      <div class="menu-subtitle" data-i18n="brandSubtitle">Timber Zen</div>
     </div>
 
     <div class="menu-section">
-      <div class="section-label">林间树种（伐树阶段）</div>
+      <div class="section-label" data-i18n="secSpecies">林间树种（伐树阶段）</div>
       <div class="chip-grid" id="species-selector">
-        <button class="chip active" data-species="pine">🌲 高山红松</button>
-        <button class="chip" data-species="maple">🍁 秋日红枫</button>
-        <button class="chip" data-species="birch">🌳 林间白桦</button>
-        <button class="chip" data-species="oak">🪵 千年巨橡</button>
+        <button class="chip active" data-species="pine" data-i18n="spPine">🌲 高山红松</button>
+        <button class="chip" data-species="maple" data-i18n="spMaple">🍁 秋日红枫</button>
+        <button class="chip" data-species="birch" data-i18n="spBirch">🌳 林间白桦</button>
+        <button class="chip" data-species="oak" data-i18n="spOak">🪵 千年巨橡</button>
       </div>
     </div>
 
     <div class="menu-section">
-      <div class="section-label">林间气候</div>
+      <div class="section-label" data-i18n="secAtmo">林间气候</div>
       <div class="chip-grid chip-grid-3" id="atmo-selector">
-        <button class="chip active" data-atmo="morning">晨光</button>
-        <button class="chip" data-atmo="autumn">暖秋</button>
-        <button class="chip" data-atmo="mist">幽雾</button>
+        <button class="chip active" data-atmo="morning" data-i18n="atmoMorning">晨光</button>
+        <button class="chip" data-atmo="autumn" data-i18n="atmoAutumn">暖秋</button>
+        <button class="chip" data-atmo="mist" data-i18n="atmoMist">幽雾</button>
       </div>
     </div>
 
     <div class="menu-divider"></div>
 
     <div class="menu-actions">
-      <button id="spawn-next-btn" class="action-btn">换下一棵新树 (N)</button>
+      <button id="spawn-next-btn" class="action-btn" data-i18n="btnNextTree">换下一棵新树 (N)</button>
       <button id="auto-cycle-btn" class="action-btn secondary">自动轮换树种：开</button>
-      <button id="reset-save-btn" class="action-btn secondary">重置木场库存</button>
+      <button id="reset-save-btn" class="action-btn secondary" data-i18n="btnResetSave">重置木场库存</button>
     </div>
 
     <div class="menu-divider"></div>
 
     <div class="menu-stats">
       <div class="stat-item">
-        <span class="stat-label">已伐巨树</span>
+        <span class="stat-label" data-i18n="statTrees">已伐巨树</span>
         <span class="stat-val" id="stat-trees">0</span>
       </div>
       <div class="stat-item">
-        <span class="stat-label">待截原木</span>
+        <span class="stat-label" data-i18n="statTrunks">待截原木</span>
         <span class="stat-val" id="stat-trunks">0</span>
       </div>
       <div class="stat-item">
-        <span class="stat-label">待劈木段</span>
+        <span class="stat-label" data-i18n="statRounds">待劈木段</span>
         <span class="stat-val" id="stat-rounds">0</span>
       </div>
       <div class="stat-item">
-        <span class="stat-label">柴垛木柴</span>
+        <span class="stat-label" data-i18n="statFirewood">柴垛木柴</span>
         <span class="stat-val" id="stat-firewood">0</span>
       </div>
     </div>
   </aside>
 
-  <script type="module" src="./main.js?v=4"></script>
+  <script type="module" src="./main.js?v=5"></script>
 </body>
 </html>

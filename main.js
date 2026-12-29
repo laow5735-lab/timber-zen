@@ -18,6 +18,7 @@ import { BuckingStation } from './bucking.js';
 import { SplittingStation } from './splitting.js';
 import { CampfireStation } from './campfire.js';
 import { TimberAudioEngine } from './audio.js';
+import { getLang, toggleLang, t, getSpeciesName, getFoodText } from './i18n.js';
 
 // ======================== CONFIGURATION ========================
 const SPECIES_ORDER = ['pine', 'maple', 'birch', 'oak'];
@@ -171,6 +172,7 @@ const audio = new TimberAudioEngine();
 // ======================== DOM ========================
 const wrap = document.getElementById('canvas-wrap');
 const loaderEl = document.getElementById('loader');
+const loaderTitle = document.getElementById('loader-title');
 const loaderBar = document.getElementById('loader-bar');
 const loaderStatus = document.getElementById('loader-status');
 const badgeTreesEl = document.getElementById('badge-trees');
@@ -194,6 +196,7 @@ const toastButtons = document.getElementById('toast-buttons');
 const menuBtn = document.getElementById('menu-btn');
 const menuPanel = document.getElementById('menu-panel');
 const soundBtn = document.getElementById('sound-btn');
+const langBtn = document.getElementById('lang-btn');
 const iconSoundOn = document.getElementById('icon-sound-on');
 const iconSoundOff = document.getElementById('icon-sound-off');
 const autoCycleBtn = document.getElementById('auto-cycle-btn');
@@ -216,7 +219,6 @@ const cfFirewoodCountEl = document.getElementById('cf-firewood-count');
 const cfMarshmallowCountEl = document.getElementById('cf-marshmallow-count');
 let bannerTimeout = null;
 let teaCupCounter = 0;
-const TEA_FLAVORS = ['松针热茶', '红枫焙茶', '山林姜茶', '白桦清茶'];
 
 // ======================== THREE.JS SCENE & PMREM ========================
 const scene = new THREE.Scene();
@@ -1029,10 +1031,10 @@ function showCozyBanner(text, ms = 2500) {
 }
 
 function updateInventoryUI() {
-  badgeTreesEl.textContent = `${state.inv.treesFelled}棵`;
-  badgeTrunksEl.textContent = `${state.inv.trunks.length}根`;
-  badgeRoundsEl.textContent = `${state.inv.rounds.length}段`;
-  badgeFirewoodEl.textContent = `🔥 ${state.inv.firewoodCount}柴`;
+  badgeTreesEl.textContent = t('badgeTrees', { n: state.inv.treesFelled });
+  badgeTrunksEl.textContent = t('badgeTrunks', { n: state.inv.trunks.length });
+  badgeRoundsEl.textContent = t('badgeRounds', { n: state.inv.rounds.length });
+  badgeFirewoodEl.textContent = t('badgeFirewood', { n: state.inv.firewoodCount });
 
   cfFirewoodCountEl.textContent = String(state.inv.firewoodCount);
   cfMarshmallowCountEl.textContent = String(state.inv.marshmallowsRoasted || 0);
@@ -1043,6 +1045,79 @@ function updateInventoryUI() {
   statFirewoodEl.textContent = String(state.inv.firewoodCount);
   campfireStation.syncBasketCount(state.inv.firewoodCount);
   saveInventory();
+}
+
+function refreshStageTexts() {
+  if (state.stage === 'fell') {
+    treeNameEl.textContent = getSpeciesName(activeTree?.species || TREE_SPECIES.pine);
+    hintSub.textContent = t('hintFell');
+  } else if (state.stage === 'buck') {
+    hintSub.textContent = t('hintBuck');
+    if (buckStation.activeTrunk && buckStation.activeTrunk.remainingCount > 0) {
+      const tr = buckStation.activeTrunk;
+      treeNameEl.textContent = t('buckActiveStatus', {
+        sp: getSpeciesName(tr.species),
+        n: tr.remainingCount,
+      });
+    } else {
+      treeNameEl.textContent = t('buckEmptyStatus');
+    }
+  } else if (state.stage === 'split') {
+    hintSub.textContent = t('hintSplit');
+    if (splitStation.hasStandingPieces()) {
+      const piece = splitStation.standingPieces[0];
+      const sp = TREE_SPECIES[piece?.speciesId];
+      treeNameEl.textContent = sp
+        ? t('splitActiveStatus', { sp: getSpeciesName(sp) })
+        : t('splitIdleStatus', { n: state.inv.rounds.length });
+    } else {
+      treeNameEl.textContent = t('splitEmptyStatus');
+    }
+  } else if (state.stage === 'campfire') {
+    hintSub.textContent = t('hintCampfire');
+    treeNameEl.textContent = campfireStation.getFireStageLabel();
+  }
+}
+
+function applyLanguage() {
+  document.documentElement.lang = getLang() === 'zh' ? 'zh-CN' : 'en';
+  document.title = t('docTitle');
+  if (loaderTitle) loaderTitle.textContent = t('brandTitle');
+
+  document.querySelectorAll('[data-i18n]').forEach((el) => {
+    const key = el.dataset.i18n;
+    el.textContent = t(key);
+  });
+
+  langBtn.textContent = t('langBtnLabel');
+  langBtn.title = t('langBtnTitle');
+  autoCycleBtn.textContent = state.autoCycle ? t('btnAutoCycleOn') : t('btnAutoCycleOff');
+
+  // Update 4 food chips & roast button label
+  foodPicker.querySelectorAll('.food-chip').forEach((chip) => {
+    const ft = getFoodText(chip.dataset.food);
+    chip.textContent = ft.chip;
+  });
+  const curFood = campfireStation.getCurrentFood();
+  const curFt = getFoodText(curFood.id);
+  roastBtnText.textContent = t('btnRoastHold', { icon: curFood.icon, name: curFt.name });
+
+  updateInventoryUI();
+  refreshStageTexts();
+
+  // Re-render open contextual toast if visible
+  if (!actionToast.classList.contains('hidden')) {
+    if (state.stage === 'fell' && activeTree?.fallen && !state.treeCollected) {
+      showFellCollectToast();
+    } else if (state.stage === 'buck' && (!buckStation.activeTrunk || buckStation.activeTrunk.remainingCount === 0)) {
+      if (state.inv.trunks.length === 0) feedNextTrunkToSawhorse();
+      else showBuckFinishedToast();
+    } else if (state.stage === 'split' && !splitStation.hasStandingPieces() && state.inv.rounds.length === 0) {
+      feedNextRoundToStump();
+    } else {
+      hideToast();
+    }
+  }
 }
 
 function showToast(title, sub, buttons) {
@@ -1090,7 +1165,7 @@ function spawnTree(speciesId = state.speciesId) {
     state.targetDistance = 5.2;
     state.targetCamHeight = 1.72;
     state.targetLookY = 2.4;
-    treeNameEl.textContent = activeTree.species.name;
+    treeNameEl.textContent = getSpeciesName(activeTree.species);
     notchBarFill.style.width = '0%';
     hideToast();
   }
@@ -1136,22 +1211,39 @@ function spawnNextTree() {
 }
 
 // ---- STAGE 2: BUCK INTO ROUNDS ----
+function showBuckFinishedToast() {
+  const btns = [];
+  if (state.inv.trunks.length > 0) {
+    btns.push({
+      label: t('buckBtnNextTrunk', { n: state.inv.trunks.length }),
+      primary: false,
+      onClick: () => feedNextTrunkToSawhorse(),
+    });
+  }
+  btns.push({
+    label: t('buckBtnGoSplitCount', { n: state.inv.rounds.length }),
+    primary: true,
+    onClick: () => switchStage('split'),
+  });
+  showToast(t('buckDoneTitle'), t('buckDoneSub', { n: state.inv.rounds.length }), btns);
+}
+
 function feedNextTrunkToSawhorse() {
   if (state.inv.trunks.length === 0) {
     buckStation.clearTrunk();
-    treeNameEl.textContent = '原木堆为空';
+    treeNameEl.textContent = t('buckEmptyStatus');
     notchBarFill.style.width = '0%';
     const btns = [
-      { label: '← 返回林间伐树', primary: true, onClick: () => switchStage('fell') },
+      { label: t('buckBtnBackFell'), primary: true, onClick: () => switchStage('fell') },
     ];
     if (state.inv.rounds.length > 0) {
       btns.push({
-        label: `去劈已有 ${state.inv.rounds.length} 段木头 →`,
+        label: t('buckBtnGoSplit', { n: state.inv.rounds.length }),
         primary: false,
         onClick: () => switchStage('split'),
       });
     }
-    showToast('原木架空了', '先去林间砍倒几棵树收集起来吧！', btns);
+    showToast(t('buckEmptyTitle'), t('buckEmptySub'), btns);
     return;
   }
 
@@ -1162,37 +1254,40 @@ function feedNextTrunkToSawhorse() {
 
   buckStation.loadTrunk(nextTrunk);
   audio.playCollectStack();
-  const spName = TREE_SPECIES[nextTrunk.speciesId]?.name || '原木';
-  treeNameEl.textContent = `${spName}原木 · 剩余 ${buckStation.activeTrunk.remainingCount} 段`;
+  const spName = getSpeciesName(TREE_SPECIES[nextTrunk.speciesId]);
+  treeNameEl.textContent = t('buckActiveStatus', {
+    sp: spName,
+    n: buckStation.activeTrunk.remainingCount,
+  });
   notchBarFill.style.width = '0%';
 }
 
 // ---- STAGE 3: SPLIT INTO FIREWOOD ----
 function feedNextRoundToStump() {
   if (state.inv.rounds.length === 0) {
-    treeNameEl.textContent = '待劈木段已空';
+    treeNameEl.textContent = t('splitEmptyStatus');
     notchBarFill.style.width = '0%';
     const btns = [];
     if (state.inv.firewoodCount > 0) {
       btns.push({
-        label: `🔥 去围炉烧柴烤棉花糖 (${state.inv.firewoodCount} 柴) →`,
+        label: t('splitBtnGoFire', { n: state.inv.firewoodCount }),
         primary: true,
         onClick: () => switchStage('campfire'),
       });
     }
     if (state.inv.trunks.length > 0) {
       btns.push({
-        label: `去截木架截新木段 (剩 ${state.inv.trunks.length} 根)`,
+        label: t('splitBtnGoBuck', { n: state.inv.trunks.length }),
         primary: state.inv.firewoodCount === 0,
         onClick: () => switchStage('buck'),
       });
     }
     btns.push({
-      label: '← 去林间伐新树',
+      label: t('splitBtnGoFell'),
       primary: state.inv.firewoodCount === 0 && state.inv.trunks.length === 0,
       onClick: () => switchStage('fell'),
     });
-    showToast('木段全部劈完啦！', `柴火棚已整整齐齐堆了 ${state.inv.firewoodCount} 块木柴`, btns);
+    showToast(t('splitDoneTitle'), t('splitDoneSub', { n: state.inv.firewoodCount }), btns);
     return;
   }
 
@@ -1200,8 +1295,8 @@ function feedNextRoundToStump() {
   const nextRound = state.inv.rounds.shift();
   updateInventoryUI();
   splitStation.loadRound(nextRound);
-  const spName = TREE_SPECIES[nextRound.speciesId]?.name || '木段';
-  treeNameEl.textContent = `正在劈 · ${spName}木段`;
+  const spName = getSpeciesName(TREE_SPECIES[nextRound.speciesId]);
+  treeNameEl.textContent = t('splitActiveStatus', { sp: spName });
   notchBarFill.style.width = '100%';
 }
 
@@ -1209,13 +1304,16 @@ function feedNextRoundToStump() {
 function tossOneFirewoodIntoCampfire() {
   audio.init();
   if (state.inv.firewoodCount <= 0) {
-    showToast('柴火篮空啦', '先去劈几块木柴，或回林间伐一棵新树吧！', [
+    showToast(t('fireEmptyTitle'), t('fireEmptySub'), [
       {
-        label: state.inv.rounds.length > 0 ? `去劈柴 (${state.inv.rounds.length}段) →` : '去林间伐树 →',
+        label:
+          state.inv.rounds.length > 0
+            ? t('fireBtnGoSplit', { n: state.inv.rounds.length })
+            : t('fireBtnGoFell'),
         primary: true,
         onClick: () => switchStage(state.inv.rounds.length > 0 ? 'split' : 'fell'),
       },
-      { label: '先静静看余烬', primary: false, onClick: () => hideToast() },
+      { label: t('fireBtnWatchEmbers'), primary: false, onClick: () => hideToast() },
     ]);
     return;
   }
@@ -1231,27 +1329,32 @@ function pourForestTea() {
   audio.init();
   if (!campfireStation.isKettleBoiling()) {
     const temp = campfireStation.getKettleTemp();
-    showCozyBanner(`水温 ${temp}°C · 添一根柴几秒就能烧开喝茶啦`, 2400);
+    showCozyBanner(t('teaNotBoiled', { t: temp }), 2400);
     return;
   }
   campfireStation.pourOneCup();
   audio.playTeaPour();
-  const flavor = TEA_FLAVORS[teaCupCounter % TEA_FLAVORS.length];
+  const flavors = t('teaFlavors');
+  const flavor = flavors[teaCupCounter % flavors.length];
   teaCupCounter++;
-  showCozyBanner(`🫖 斟上一杯${flavor} · 暖身听火声 (第 ${teaCupCounter} 杯)`, 3000);
+  showCozyBanner(t('teaPoured', { flavor, n: teaCupCounter }), 3000);
 }
 
 function handleRoastRelease() {
   roastHoldBtn.classList.remove('roasting');
   const res = campfireStation.finishRoastCheck();
+  const ft = getFoodText(res.food.id);
   if (res.outcome === 'perfect') {
     state.inv.marshmallowsRoasted = (state.inv.marshmallowsRoasted || 0) + 1;
     updateInventoryUI();
-    showCozyBanner(`${res.food.perfectBanner} (累计 ${state.inv.marshmallowsRoasted} 份)`, 2800);
+    showCozyBanner(
+      ft.perfectBanner + t('roastPerfectSuffix', { n: state.inv.marshmallowsRoasted }),
+      2800
+    );
   } else if (res.outcome === 'charred') {
-    showCozyBanner(res.food.charredBanner, 2500);
+    showCozyBanner(ft.charredBanner, 2500);
   } else if (res.outcome === 'underdone') {
-    showCozyBanner(`${res.food.name}还差一点火候 · 再长按一会儿更香哦`, 2000);
+    showCozyBanner(t('roastUnderdone', { name: ft.name }), 2000);
   }
 }
 
@@ -1301,9 +1404,9 @@ function switchStage(nextStage) {
     state.targetDistance = activeTree?.fallen ? 8.4 : 5.2;
     state.targetCamHeight = 1.72;
     state.targetLookY = activeTree?.fallen ? 2.7 : 2.4;
-    treeNameEl.textContent = activeTree ? activeTree.species.name : '高山红松';
+    treeNameEl.textContent = getSpeciesName(activeTree?.species || TREE_SPECIES.pine);
     notchBarFill.style.width = activeTree ? `${Math.round(activeTree.cutProgress * 100)}%` : '0%';
-    hintSub.textContent = '点击砍树 ✦ 长按蓄力重砍 ✦ 拖动绕树选方向';
+    hintSub.textContent = t('hintFell');
     if (activeTree && activeTree.fallen && activeTree.hasCrashed && !state.treeCollected) {
       showFellCollectToast();
     }
@@ -1312,12 +1415,15 @@ function switchStage(nextStage) {
     state.targetDistance = 3.9;
     state.targetCamHeight = 2.05;
     state.targetLookY = 1.05;
-    hintSub.textContent = '点击沿金环截成木段 ✦ 长按蓄力一斧利落斩断';
+    hintSub.textContent = t('hintBuck');
     if (!buckStation.activeTrunk || buckStation.activeTrunk.remainingCount === 0) {
       feedNextTrunkToSawhorse();
     } else {
       const tr = buckStation.activeTrunk;
-      treeNameEl.textContent = `${tr.species.name}原木 · 剩余 ${tr.remainingCount} 段`;
+      treeNameEl.textContent = t('buckActiveStatus', {
+        sp: getSpeciesName(tr.species),
+        n: tr.remainingCount,
+      });
       notchBarFill.style.width = `${Math.round(tr.cutProgress * 100)}%`;
     }
   } else if (nextStage === 'split') {
@@ -1325,11 +1431,11 @@ function switchStage(nextStage) {
     state.targetDistance = 2.7;
     state.targetCamHeight = 2.15;
     state.targetLookY = 0.96;
-    hintSub.textContent = '← 拖动旋转视角 → ✦ 点击劈开木段，自动堆入柴火棚';
+    hintSub.textContent = t('hintSplit');
     if (!splitStation.hasStandingPieces()) {
       feedNextRoundToStump();
     } else {
-      treeNameEl.textContent = `劈柴桩 · 剩余 ${state.inv.rounds.length} 段待劈`;
+      treeNameEl.textContent = t('splitIdleStatus', { n: state.inv.rounds.length });
     }
   } else if (nextStage === 'campfire') {
     state.targetYaw = 0.38;
@@ -1339,20 +1445,20 @@ function switchStage(nextStage) {
     campfireStation.syncBasketCount(state.inv.firewoodCount);
     treeNameEl.textContent = campfireStation.getFireStageLabel();
     notchBarFill.style.width = `${Math.round(campfireStation.fireHeat * 100)}%`;
-    hintSub.textContent = '点击火堆添柴 ✦ 可选4种食材长按烧烤 ✦ 水开点铁壶喝茶';
+    hintSub.textContent = t('hintCampfire');
   }
 }
 
 function showFellCollectToast() {
-  const spName = activeTree?.species?.name || '原木';
-  showToast('✦ 轰然倒下 ✦', `收集这棵${spName}放进林间原木堆`, [
+  const spName = getSpeciesName(activeTree?.species);
+  showToast(t('fellTitle'), t('fellSub', { sp: spName }), [
     {
-      label: IS_MOBILE ? '收集原木 (+1) · 砍下一棵' : '收集原木 (+1) · 砍下一棵 (Space)',
+      label: IS_MOBILE ? t('fellBtnCollectMobile') : t('fellBtnCollectDesktop'),
       primary: true,
       onClick: () => collectCurrentFelledTree(false),
     },
     {
-      label: '收集并立刻去截成木头 →',
+      label: t('fellBtnGoBuck'),
       primary: false,
       onClick: () => collectCurrentFelledTree(true),
     },
@@ -1448,24 +1554,14 @@ function executeStageImpact() {
 
     if (res.trunkFinished) {
       notchBarFill.style.width = '100%';
-      treeNameEl.textContent = '整根截木完成！';
-      const btns = [];
-      if (state.inv.trunks.length > 0) {
-        btns.push({
-          label: `继续截下一根原木 (剩 ${state.inv.trunks.length} 根)`,
-          primary: false,
-          onClick: () => feedNextTrunkToSawhorse(),
-        });
-      }
-      btns.push({
-        label: `去树桩劈成柴 (${state.inv.rounds.length} 段待劈) →`,
-        primary: true,
-        onClick: () => switchStage('split'),
-      });
-      showToast('✦ 原木已截成整齐木段 ✦', `当前共储备 ${state.inv.rounds.length} 段待劈木头`, btns);
+      treeNameEl.textContent = t('buckDoneStatus');
+      showBuckFinishedToast();
     } else if (buckStation.activeTrunk) {
       const tr = buckStation.activeTrunk;
-      treeNameEl.textContent = `${tr.species.name}原木 · 剩余 ${tr.remainingCount} 段`;
+      treeNameEl.textContent = t('buckActiveStatus', {
+        sp: getSpeciesName(tr.species),
+        n: tr.remainingCount,
+      });
       notchBarFill.style.width = `${Math.round(tr.cutProgress * 100)}%`;
     }
   } else if (state.stage === 'split') {
@@ -1547,6 +1643,12 @@ function setupUI() {
     iconSoundOff.classList.toggle('hidden', !muted);
   });
 
+  langBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    toggleLang();
+    applyLanguage();
+  });
+
   prevTreeBtn.addEventListener('click', (e) => {
     e.stopPropagation();
     audio.init();
@@ -1569,7 +1671,7 @@ function setupUI() {
 
   autoCycleBtn.addEventListener('click', () => {
     state.autoCycle = !state.autoCycle;
-    autoCycleBtn.textContent = `自动轮换树种：${state.autoCycle ? '开' : '关'}`;
+    autoCycleBtn.textContent = state.autoCycle ? t('btnAutoCycleOn') : t('btnAutoCycleOff');
   });
 
   document.getElementById('reset-save-btn').addEventListener('click', () => {
@@ -1618,7 +1720,8 @@ function setupUI() {
     const id = btn.dataset.food;
     campfireStation.setFoodType(id);
     const f = campfireStation.getCurrentFood();
-    roastBtnText.textContent = `${f.icon} 按住烤${f.name}`;
+    const ft = getFoodText(id);
+    roastBtnText.textContent = t('btnRoastHold', { icon: f.icon, name: ft.name });
     foodPicker.querySelectorAll('.food-chip').forEach((c) => {
       c.classList.toggle('active', c.dataset.food === id);
     });
@@ -1758,6 +1861,9 @@ function setupUI() {
       audio.init();
       switchStage('fell');
       spawnNextTree();
+    } else if (e.key === 'l' || e.key === 'L') {
+      toggleLang();
+      applyLanguage();
     } else if (e.key === 'm' || e.key === 'M') {
       audio.init();
       const muted = !audio.muted;
@@ -1814,7 +1920,7 @@ function updateChargeUI(dt) {
       chargeArc.style.strokeDashoffset = String(163.36 * (1 - frac));
       const ready = frac >= 0.85;
       chargeWrap.classList.toggle('ready', ready);
-      chargeLabel.textContent = ready ? '重砍!' : '蓄力';
+      chargeLabel.textContent = ready ? t('chargeReady') : t('chargeHold');
     }
   }
 }
@@ -2035,7 +2141,7 @@ function animate() {
     const boiling = campfireStation.isKettleBoiling();
     const temp = campfireStation.getKettleTemp();
     pourTeaBtn.classList.toggle('tea-ready', boiling);
-    teaBtnText.textContent = boiling ? '🫖 倒热茶!' : `🫖 煮水 ${temp}°`;
+    teaBtnText.textContent = boiling ? t('btnTeaPour') : t('btnTeaBoiling', { t: temp });
 
     const showRoastMeter = campfireStation.isRoasting || campfireStation.toastLevel > 0.04;
     roastMeterWrap.classList.toggle('hidden', !showRoastMeter);
@@ -2064,17 +2170,19 @@ function animate() {
 
 // ======================== BOOTSTRAP ========================
 async function boot() {
+  applyLanguage();
   const yieldFrame = () => new Promise((r) => setTimeout(r, 16));
   loaderBar.style.width = '18%';
+  loaderStatus.textContent = t('loaderInit');
   await yieldFrame();
 
-  loaderStatus.textContent = '铺设苔藓林地与山谷光影…';
+  loaderStatus.textContent = t('loaderForest');
   buildSunbeams();
   buildRealisticForest();
   loaderBar.style.width = '58%';
   await yieldFrame();
 
-  loaderStatus.textContent = '整备伐木斧、截木架与林间篝火…';
+  loaderStatus.textContent = t('loaderGear');
   buildFellingAxe();
   applyAtmosphere('morning');
   loaderBar.style.width = '84%';
@@ -2085,9 +2193,10 @@ async function boot() {
   rebuildLogYardStackVisual();
   splitStation.populateRackCount(state.inv.firewoodCount);
   spawnTree('pine');
+  applyLanguage();
 
   loaderBar.style.width = '100%';
-  loaderStatus.textContent = '林间清风已至';
+  loaderStatus.textContent = t('loaderReady');
   animate();
 
   setTimeout(() => {
